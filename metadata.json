@@ -1,0 +1,6 @@
+{
+  "name": "Yusuf Learn",
+  "description": "Interactive multilingual AI learning adventure for Yusuf Dawan with English, Bangla, Arabic, numbers, colors, games, quizzes, rhymes, and parent progress sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

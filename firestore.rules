@@ -1,0 +1,226 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable security primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidVoiceLanguage(lang) {
+      return lang in ['bn', 'en', 'ar'];
+    }
+
+    function isValidModule(mod) {
+      return mod in ['ENGLISH', 'BANGLA', 'ARABIC', 'NUMBERS', 'COLORS', 'QUIZ', 'RACER', 'IQ_LAB', 'RHYMES'];
+    }
+
+    function isValidPace(pace) {
+      return pace in ['BEGINNER', 'STEADY', 'FAST'];
+    }
+
+    function isValidLearnerProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.childNameEnglish is string && data.childNameEnglish.size() >= 1 && data.childNameEnglish.size() <= 60 &&
+             data.childNameBangla is string && data.childNameBangla.size() >= 1 && data.childNameBangla.size() <= 60 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 1000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.lastActiveDate is string && data.lastActiveDate.size() <= 20 &&
+             data.iqLevel is int && data.iqLevel >= 1 && data.iqLevel <= 50 &&
+             data.selectedSkinId is string && data.selectedSkinId.size() >= 1 && data.selectedSkinId.size() <= 40 &&
+             data.unlockedSkins is list && data.unlockedSkins.size() >= 1 && data.unlockedSkins.size() <= 20 &&
+             data.unlockedSkins[0] is string &&
+             data.voiceLanguage is string && isValidVoiceLanguage(data.voiceLanguage) &&
+             data.englishMastered is int && data.englishMastered >= 0 && data.englishMastered <= 26 &&
+             data.banglaMastered is int && data.banglaMastered >= 0 && data.banglaMastered <= 50 &&
+             data.arabicMastered is int && data.arabicMastered >= 0 && data.arabicMastered <= 28 &&
+             data.numbersMastered is int && data.numbersMastered >= 0 && data.numbersMastered <= 20 &&
+             data.colorsMastered is int && data.colorsMastered >= 0 && data.colorsMastered <= 12 &&
+             data.quizzesCompleted is int && data.quizzesCompleted >= 0 && data.quizzesCompleted <= 100000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 100000 &&
+             data.contentVersion is string && data.contentVersion.size() >= 1 && data.contentVersion.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLearningSessionLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.module is string && isValidModule(data.module) &&
+             data.score is int && data.score >= 0 && data.score <= 100 &&
+             data.starsEarned is int && data.starsEarned >= 0 && data.starsEarned <= 500 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 7200 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAdaptiveLessonPlan(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.focusModule is string && data.focusModule.size() >= 1 && data.focusModule.size() <= 40 &&
+             data.summaryBangla is string && data.summaryBangla.size() >= 1 && data.summaryBangla.size() <= 600 &&
+             data.summaryEnglish is string && data.summaryEnglish.size() >= 1 && data.summaryEnglish.size() <= 600 &&
+             data.recommendedSteps is list && data.recommendedSteps.size() >= 1 && data.recommendedSteps.size() <= 10 &&
+             data.recommendedSteps[0] is string &&
+             data.paceLevel is string && isValidPace(data.paceLevel) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidEvolvedAiLesson(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.evolutionGeneration is int && data.evolutionGeneration >= 1 && data.evolutionGeneration <= 100000 &&
+             data.techniqueName is string && data.techniqueName.size() >= 1 && data.techniqueName.size() <= 100 &&
+             data.targetModule is string && data.targetModule.size() >= 1 && data.targetModule.size() <= 40 &&
+             data.lessonTitle is string && data.lessonTitle.size() >= 1 && data.lessonTitle.size() <= 120 &&
+             data.spokenScriptBangla is string && data.spokenScriptBangla.size() >= 1 && data.spokenScriptBangla.size() <= 800 &&
+             data.spokenScriptEnglish is string && data.spokenScriptEnglish.size() >= 1 && data.spokenScriptEnglish.size() <= 800 &&
+             data.interactivePrompt is string && data.interactivePrompt.size() >= 1 && data.interactivePrompt.size() <= 240 &&
+             data.options is list && data.options.size() == 3 && data.options[0] is string &&
+             data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 2 &&
+             data.agentCoachTip is string && data.agentCoachTip.size() >= 1 && data.agentCoachTip.size() <= 600 &&
+             data.completed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'childNameEnglish', 'childNameBangla',
+                         'totalStars', 'streakDays', 'lastActiveDate', 'iqLevel',
+                         'selectedSkinId', 'unlockedSkins', 'voiceLanguage',
+                         'englishMastered', 'banglaMastered', 'arabicMastered',
+                         'numbersMastered', 'colorsMastered', 'quizzesCompleted',
+                         'gamesPlayed', 'contentVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'childNameEnglish', 'childNameBangla',
+                         'totalStars', 'streakDays', 'lastActiveDate', 'iqLevel',
+                         'selectedSkinId', 'unlockedSkins', 'voiceLanguage',
+                         'englishMastered', 'banglaMastered', 'arabicMastered',
+                         'numbersMastered', 'colorsMastered', 'quizzesCompleted',
+                         'gamesPlayed', 'contentVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLearnerProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidLearnerProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Learning progress & gamification update
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalStars', 'streakDays', 'lastActiveDate', 'iqLevel',
+                           'selectedSkinId', 'unlockedSkins', 'voiceLanguage',
+                           'englishMastered', 'banglaMastered', 'arabicMastered',
+                           'numbersMastered', 'colorsMastered', 'quizzesCompleted',
+                           'gamesPlayed', 'contentVersion', 'updatedAt'
+                         ]) ||
+                         // Action: Parent profile preference update
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'childNameEnglish', 'childNameBangla', 'voiceLanguage',
+                           'selectedSkinId', 'contentVersion', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'module', 'score', 'starsEarned',
+                           'durationSeconds', 'summary', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'module', 'score', 'starsEarned',
+                           'durationSeconds', 'summary', 'createdAt'
+                         ]) &&
+                         isValidLearningSessionLog(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /ai_plans/{planId} {
+        allow get: if isOwner(userId) && isValidId(planId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'focusModule', 'summaryBangla',
+                           'summaryEnglish', 'recommendedSteps', 'paceLevel', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'focusModule', 'summaryBangla',
+                           'summaryEnglish', 'recommendedSteps', 'paceLevel', 'createdAt'
+                         ]) &&
+                         isValidAdaptiveLessonPlan(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(planId);
+      }
+
+      match /evolved_lessons/{lessonId} {
+        allow get: if isOwner(userId) && isValidId(lessonId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(lessonId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'evolutionGeneration', 'techniqueName', 'targetModule',
+                           'lessonTitle', 'spokenScriptBangla', 'spokenScriptEnglish',
+                           'interactivePrompt', 'options', 'correctIndex',
+                           'agentCoachTip', 'completed', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'evolutionGeneration', 'techniqueName', 'targetModule',
+                           'lessonTitle', 'spokenScriptBangla', 'spokenScriptEnglish',
+                           'interactivePrompt', 'options', 'correctIndex',
+                           'agentCoachTip', 'completed', 'createdAt'
+                         ]) &&
+                         isValidEvolvedAiLesson(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(lessonId) &&
+                         isValidEvolvedAiLesson(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().completed == false &&
+                         incoming().completed == true &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completed']);
+
+        allow delete: if isOwner(userId) && isValidId(lessonId);
+      }
+    }
+  }
+}

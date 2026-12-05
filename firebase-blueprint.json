@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "LearnerProfile": {
+      "title": "LearnerProfile",
+      "description": "Child learning profile, mastery counters, daily streak, IQ level, and unlocked Spider-Hero skins synced for parents.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated parent Firebase UID"
+        },
+        "childNameEnglish": {
+          "type": "string",
+          "description": "Child display name in English (default Yusuf Dawan)"
+        },
+        "childNameBangla": {
+          "type": "string",
+          "description": "Child display name in Bangla (default ইউসুফ দেওয়ান)"
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total stars earned across lessons, quizzes, and games"
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Consecutive daily study streak"
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD of last completed learning session"
+        },
+        "iqLevel": {
+          "type": "integer",
+          "description": "Adaptive IQ puzzle difficulty tier (1..50)"
+        },
+        "selectedSkinId": {
+          "type": "string",
+          "description": "Active Spider-Hero companion skin ID"
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "List of unlocked Spider-Hero skin IDs"
+        },
+        "voiceLanguage": {
+          "type": "string",
+          "enum": ["bn", "en", "ar"],
+          "description": "Primary voice guide language"
+        },
+        "englishMastered": {
+          "type": "integer",
+          "description": "English letters mastered (0..26)"
+        },
+        "banglaMastered": {
+          "type": "integer",
+          "description": "Bangla letters mastered (0..50)"
+        },
+        "arabicMastered": {
+          "type": "integer",
+          "description": "Arabic letters mastered (0..28)"
+        },
+        "numbersMastered": {
+          "type": "integer",
+          "description": "Numbers mastered (0..20)"
+        },
+        "colorsMastered": {
+          "type": "integer",
+          "description": "Colors mastered (0..12)"
+        },
+        "quizzesCompleted": {
+          "type": "integer",
+          "description": "Total completed quizzes"
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total arcade and IQ games played"
+        },
+        "contentVersion": {
+          "type": "string",
+          "description": "Current curriculum pack version"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "childNameEnglish",
+        "childNameBangla",
+        "totalStars",
+        "streakDays",
+        "lastActiveDate",
+        "iqLevel",
+        "selectedSkinId",
+        "unlockedSkins",
+        "voiceLanguage",
+        "englishMastered",
+        "banglaMastered",
+        "arabicMastered",
+        "numbersMastered",
+        "colorsMastered",
+        "quizzesCompleted",
+        "gamesPlayed",
+        "contentVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningSessionLog": {
+      "title": "LearningSessionLog",
+      "description": "Timestamped milestone record for completed lessons, quizzes, IQ puzzles, and arcade runs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated parent Firebase UID"
+        },
+        "module": {
+          "type": "string",
+          "enum": ["ENGLISH", "BANGLA", "ARABIC", "NUMBERS", "COLORS", "QUIZ", "RACER", "IQ_LAB", "RHYMES"],
+          "description": "Learning module identifier"
+        },
+        "score": {
+          "type": "integer",
+          "description": "Percentage score (0..100)"
+        },
+        "starsEarned": {
+          "type": "integer",
+          "description": "Stars awarded during session"
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Duration in seconds"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable milestone summary"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "module",
+        "score",
+        "starsEarned",
+        "durationSeconds",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "AdaptiveLessonPlan": {
+      "title": "AdaptiveLessonPlan",
+      "description": "AI-generated adaptive study plan tailored to Yusuf's learning speed and milestones.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated parent Firebase UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Adaptive plan title"
+        },
+        "focusModule": {
+          "type": "string",
+          "description": "Recommended focus module"
+        },
+        "summaryBangla": {
+          "type": "string",
+          "description": "Encouraging Bangla recommendation"
+        },
+        "summaryEnglish": {
+          "type": "string",
+          "description": "Parent-friendly English recommendation"
+        },
+        "recommendedSteps": {
+          "type": "array",
+          "description": "Ordered adaptive study steps"
+        },
+        "paceLevel": {
+          "type": "string",
+          "enum": ["BEGINNER", "STEADY", "FAST"],
+          "description": "Adaptive pacing tier"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "focusModule",
+        "summaryBangla",
+        "summaryEnglish",
+        "recommendedSteps",
+        "paceLevel",
+        "createdAt"
+      ]
+    },
+    "EvolvedAiLesson": {
+      "title": "EvolvedAiLesson",
+      "description": "Autonomously generated self-evolving micro-lesson produced by the 3 parallel Gemini AI teaching agents.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "evolutionGeneration": { "type": "integer" },
+        "techniqueName": { "type": "string" },
+        "targetModule": { "type": "string" },
+        "lessonTitle": { "type": "string" },
+        "spokenScriptBangla": { "type": "string" },
+        "spokenScriptEnglish": { "type": "string" },
+        "interactivePrompt": { "type": "string" },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "agentCoachTip": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "evolutionGeneration",
+        "techniqueName",
+        "targetModule",
+        "lessonTitle",
+        "spokenScriptBangla",
+        "spokenScriptEnglish",
+        "interactivePrompt",
+        "options",
+        "correctIndex",
+        "agentCoachTip",
+        "completed",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/LearnerProfile" },
+      "description": "Parent-scoped learner profile and synced progress totals"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LearningSessionLog" },
+      "description": "Activity history for parental analytics charts"
+    },
+    "/users/{userId}/ai_plans/{planId}": {
+      "schema": { "$ref": "#/entities/AdaptiveLessonPlan" },
+      "description": "Gemini-generated adaptive lesson plans"
+    },
+    "/users/{userId}/evolved_lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/EvolvedAiLesson" },
+      "description": "Self-evolving parallel AI agent micro-lessons and techniques"
+    }
+  }
+}
