@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.R
 import com.example.firebase.OperationType
@@ -44,6 +45,10 @@ class PreferencesRepository(private val appContext: Context) {
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val AUTO_EVOLVE_AGENTS = booleanPreferencesKey("auto_evolve_agents")
+        val REVIEW_QUEUE = stringSetPreferencesKey("spaced_review_queue")
+        val PLACED_STICKERS = stringPreferencesKey("placed_stickers_v1")
+        val PLAYROOM_THEME = stringPreferencesKey("playroom_theme_v1")
+        val SEEN_BADGE_IDS = stringSetPreferencesKey("seen_digital_badges_v1")
     }
 
     val preferencesFlow: Flow<LocalPreferences> = appContext.prefsDataStore.data.map { prefs ->
@@ -55,12 +60,51 @@ class PreferencesRepository(private val appContext: Context) {
             reminderEnabled = prefs[Keys.REMINDER_ENABLED] ?: false,
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 18,
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
-            autoEvolveAgents = prefs[Keys.AUTO_EVOLVE_AGENTS] ?: true
+            autoEvolveAgents = prefs[Keys.AUTO_EVOLVE_AGENTS] ?: true,
+            reviewQueue = prefs[Keys.REVIEW_QUEUE] ?: emptySet(),
+            placedStickersEncoded = prefs[Keys.PLACED_STICKERS] ?: "",
+            playroomThemeId = prefs[Keys.PLAYROOM_THEME] ?: "cozy_room",
+            seenBadgeIds = prefs[Keys.SEEN_BADGE_IDS] ?: emptySet()
         )
+    }
+
+    suspend fun markBadgesSeen(badgeIds: Collection<String>) {
+        val clean = badgeIds.map { it.trim() }.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
+        appContext.prefsDataStore.edit { prefs ->
+            val current = prefs[Keys.SEEN_BADGE_IDS] ?: emptySet()
+            prefs[Keys.SEEN_BADGE_IDS] = current + clean
+        }
+    }
+
+    suspend fun saveStickerRoomLayout(encodedStickers: String, themeId: String) {
+        val safeTheme = if (themeId in listOf("cozy_room", "magic_garden", "cosmic_sky")) themeId else "cozy_room"
+        appContext.prefsDataStore.edit {
+            it[Keys.PLACED_STICKERS] = encodedStickers.take(2400)
+            it[Keys.PLAYROOM_THEME] = safeTheme
+        }
     }
 
     suspend fun setAutoEvolveAgents(enabled: Boolean) {
         appContext.prefsDataStore.edit { it[Keys.AUTO_EVOLVE_AGENTS] = enabled }
+    }
+
+    suspend fun addReviewItem(key: String) {
+        val clean = key.trim()
+        if (clean.isBlank()) return
+        appContext.prefsDataStore.edit { prefs ->
+            val current = prefs[Keys.REVIEW_QUEUE] ?: emptySet()
+            prefs[Keys.REVIEW_QUEUE] = (current + clean).take(20).toSet()
+        }
+    }
+
+    suspend fun removeReviewItem(key: String) {
+        val clean = key.trim()
+        if (clean.isBlank()) return
+        appContext.prefsDataStore.edit { prefs ->
+            val current = prefs[Keys.REVIEW_QUEUE] ?: emptySet()
+            prefs[Keys.REVIEW_QUEUE] = current - clean
+        }
     }
 
     suspend fun setDarkMode(enabled: Boolean) {

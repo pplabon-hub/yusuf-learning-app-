@@ -28,13 +28,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +46,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,20 +66,38 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.unit.sp
 import com.example.data.AdaptiveLessonPlan
+import com.example.data.BadgeStatus
 import com.example.data.EvolvedAiLesson
 import com.example.data.LearnerProfile
 import com.example.data.LearningSessionLog
 import com.example.data.LocalPreferences
 import com.example.data.UiState
+import com.example.data.heroRankForEarnedBadges
 import com.example.notifications.StudyReminderManager
 import com.example.ui.theme.LocalEditorialColors
 import com.example.viewmodel.AiStreamState
 import java.util.Locale
 
+internal fun formatReminderTime12h(hour24: Int, minute: Int): String {
+    val safeHour = hour24.coerceIn(0, 23)
+    val safeMin = minute.coerceIn(0, 59)
+    val period = if (safeHour >= 12) "PM" else "AM"
+    val hour12 = when {
+        safeHour == 0 -> 12
+        safeHour > 12 -> safeHour - 12
+        else -> safeHour
+    }
+    return String.format(Locale.US, "%d:%02d %s", hour12, safeMin, period)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParentDashboardScreen(
     profile: LearnerProfile,
+    badgeStatuses: List<BadgeStatus> = emptyList(),
     sessionsState: UiState<List<LearningSessionLog>>,
     aiPlansState: UiState<List<AdaptiveLessonPlan>>,
     evolvedLessonsState: UiState<List<EvolvedAiLesson>>,
@@ -98,6 +122,24 @@ fun ParentDashboardScreen(
     var englishNameInput by remember(profile.childNameEnglish) { mutableStateOf(profile.childNameEnglish) }
     var banglaNameInput by remember(profile.childNameBangla) { mutableStateOf(profile.childNameBangla) }
     var reminderNotice by remember { mutableStateOf<String?>(null) }
+    var showTimePickerDialog by remember { mutableStateOf(false) }
+
+    val formattedReminderTime = remember(preferences.reminderHour, preferences.reminderMinute) {
+        formatReminderTime12h(preferences.reminderHour, preferences.reminderMinute)
+    }
+
+    val applyReminderTime: (Int, Int) -> Unit = { hour, minute ->
+        onToggleReminder(preferences.reminderEnabled, hour, minute)
+        if (preferences.reminderEnabled) {
+            StudyReminderManager.scheduleDailyReminder(context, hour, minute)
+        }
+        val pretty = formatReminderTime12h(hour, minute)
+        reminderNotice = if (preferences.reminderEnabled) {
+            "Daily study reminder updated to $pretty!"
+        } else {
+            "Reminder time set to $pretty. Turn the switch on to schedule alerts."
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -105,11 +147,46 @@ fun ParentDashboardScreen(
         if (granted) {
             onToggleReminder(true, preferences.reminderHour, preferences.reminderMinute)
             StudyReminderManager.scheduleDailyReminder(context, preferences.reminderHour, preferences.reminderMinute)
-            val formattedTime = String.format(Locale.US, "%02d:%02d", preferences.reminderHour, preferences.reminderMinute)
-            reminderNotice = "Daily study reminder enabled for $formattedTime!"
+            reminderNotice = "Daily study reminder enabled for $formattedReminderTime!"
         } else {
             reminderNotice = "Notification permission denied. Enable it in Android settings to receive reminders."
         }
+    }
+
+    if (showTimePickerDialog) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = preferences.reminderHour,
+            initialMinute = preferences.reminderMinute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePickerDialog = false },
+            title = { Text("Choose Study Reminder Time") },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showTimePickerDialog = false
+                        applyReminderTime(timePickerState.hour, timePickerState.minute)
+                    },
+                    modifier = Modifier.testTag("confirm_reminder_time_button")
+                ) {
+                    Text("Save Time")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePickerDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     val sessions = (sessionsState as? UiState.Success)?.data ?: emptyList()
@@ -159,6 +236,90 @@ fun ParentDashboardScreen(
         // Animated Multi-Subject Mastery Chart Card
         item {
             SubjectMasteryAnimatedChartCard(profile = profile)
+        }
+
+        // Digital Badges Earned Showcase for Parents
+        if (badgeStatuses.isNotEmpty()) {
+            item {
+                val earnedBadges = badgeStatuses.filter { it.isEarned }
+                val (rankEn, _) = heroRankForEarnedBadges(earnedBadges.size)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = ext.surfaceCard,
+                    border = BorderStroke(1.dp, ext.hairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "🏅 Digital Badges Earned",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "$rankEn • ${earnedBadges.size} of ${badgeStatuses.size} unlocked",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.mutedText
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = ext.pastelMint
+                            ) {
+                                Text(
+                                    text = "${earnedBadges.size}/${badgeStatuses.size}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = ext.accentTeal,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(badgeStatuses.sortedByDescending { it.isEarned }, key = { it.badge.id }) { item ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (item.isEarned) item.badge.primaryColor.copy(alpha = 0.16f) else ext.hairline.copy(alpha = 0.25f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (item.isEarned) item.badge.primaryColor.copy(alpha = 0.65f) else ext.hairline
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(item.badge.emoji, fontSize = 18.sp)
+                                        Column {
+                                            Text(
+                                                text = item.badge.titleEnglish,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = if (item.isEarned) MaterialTheme.colorScheme.onSurface else ext.mutedText
+                                            )
+                                            Text(
+                                                text = if (item.isEarned) "Earned ✓" else "${item.currentValue}/${item.badge.targetValue}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (item.isEarned) ext.accentTeal else ext.mutedText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Recent Activity Animated Bar Chart
@@ -350,14 +511,14 @@ fun ParentDashboardScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
 
-                    // Study Notification Toggle
+                    // Study Notification Toggle + Dynamic Clock Picker
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Daily Study Reminder (6:00 PM)", style = MaterialTheme.typography.titleSmall)
+                            Text("Daily Study Reminder ($formattedReminderTime)", style = MaterialTheme.typography.titleSmall)
                             Text("Gentle push reminder for Yusuf's streak", style = MaterialTheme.typography.bodySmall, color = ext.mutedText)
                         }
                         Switch(
@@ -367,18 +528,53 @@ fun ParentDashboardScreen(
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        onToggleReminder(true, 18, 0)
-                                        StudyReminderManager.scheduleDailyReminder(context, 18, 0)
-                                        reminderNotice = "Daily study reminder enabled for 6:00 PM!"
+                                        onToggleReminder(true, preferences.reminderHour, preferences.reminderMinute)
+                                        StudyReminderManager.scheduleDailyReminder(
+                                            context,
+                                            preferences.reminderHour,
+                                            preferences.reminderMinute
+                                        )
+                                        reminderNotice = "Daily study reminder enabled for $formattedReminderTime!"
                                     }
                                 } else {
-                                    onToggleReminder(false, 18, 0)
+                                    onToggleReminder(false, preferences.reminderHour, preferences.reminderMinute)
                                     StudyReminderManager.cancelDailyReminder(context)
                                     reminderNotice = "Daily study reminder turned off."
                                 }
                             },
                             modifier = Modifier.testTag("reminder_switch")
                         )
+                    }
+
+                    // Quick Time Presets + Interactive Material 3 TimePicker Dialog CTA
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple(16, 30, "4:30 PM"),
+                            Triple(18, 0, "6:00 PM"),
+                            Triple(19, 30, "7:30 PM")
+                        ).forEach { (h, m, label) ->
+                            FilterChip(
+                                selected = preferences.reminderHour == h && preferences.reminderMinute == m,
+                                onClick = { applyReminderTime(h, m) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showTimePickerDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("pick_reminder_time_button")
+                    ) {
+                        Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Pick Reminder Clock Time ($formattedReminderTime)")
                     }
 
                     if (preferences.reminderEnabled) {

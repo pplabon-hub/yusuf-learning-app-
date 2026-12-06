@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.VoiceAndMusicEngine
+import com.example.data.BadgeStatus
 import com.example.data.IqPuzzleItem
 import com.example.data.LearnerProfile
 import com.example.data.SpiderHeroSkin
@@ -95,7 +96,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-private enum class MiniGameMode { HUB, WEB_RACER, WEB_BLASTER, IQ_LAB, MEMORY_MATCH }
+private enum class MiniGameMode { HUB, FRUIT_SLICE, STICKER_ROOM, BADGE_VAULT, HERO_QUIZ, WEB_RACER, WEB_BLASTER, IQ_LAB, MEMORY_MATCH }
 
 @Composable
 fun GamesArcadeScreen(
@@ -104,22 +105,120 @@ fun GamesArcadeScreen(
     activeIqPuzzle: IqPuzzleItem,
     iqAiStatus: AiStreamState,
     voiceEngine: VoiceAndMusicEngine,
+    reviewQueue: Set<String> = emptySet(),
+    openQuizSignal: Int = 0,
+    openBadgesSignal: Int = 0,
+    badgeStatuses: List<BadgeStatus> = emptyList(),
+    placedStickersEncoded: String = "",
+    playroomThemeId: String = "cozy_room",
+    onSaveStickerRoomLayout: (String, String) -> Unit = { _, _ -> },
+    onQuizItemMissed: (String) -> Unit = {},
+    onQuizItemMastered: (String) -> Unit = {},
+    onSelectSkin: (String) -> Unit = {},
     onRequestAiIqPuzzle: () -> Unit,
     onNextOfflineIqPuzzle: () -> Unit,
     onRecordGameWin: (moduleCode: String, score: Int, stars: Int, summary: String, levelUpIq: Boolean) -> Unit
 ) {
     var mode by remember { mutableStateOf(MiniGameMode.HUB) }
 
+    LaunchedEffect(openQuizSignal) {
+        if (openQuizSignal > 0) {
+            mode = MiniGameMode.HERO_QUIZ
+        }
+    }
+
+    LaunchedEffect(openBadgesSignal) {
+        if (openBadgesSignal > 0) {
+            mode = MiniGameMode.BADGE_VAULT
+        }
+    }
+
     if (mode != MiniGameMode.HUB) {
-        BackHandler { mode = MiniGameMode.HUB }
+        BackHandler {
+            voiceEngine.stopSpeaking()
+            mode = MiniGameMode.HUB
+        }
     }
 
     when (mode) {
         MiniGameMode.HUB -> GamesHubContent(
             profile = profile,
+            reviewCount = reviewQueue.size,
+            earnedBadgesCount = badgeStatuses.count { it.isEarned },
+            totalBadgesCount = badgeStatuses.size.coerceAtLeast(16),
             voiceEngine = voiceEngine,
             onSelectGame = { mode = it }
         )
+        MiniGameMode.FRUIT_SLICE -> FruitSliceLearnGameScreen(
+            childNameBn = profile.childNameBangla,
+            voiceEngine = voiceEngine,
+            onBack = { mode = MiniGameMode.HUB },
+            onWin = { score, learnedCount ->
+                onRecordGameWin(
+                    "RACER",
+                    score,
+                    20,
+                    "${profile.childNameEnglish} sliced & learned $learnedCount fruits ($score pts)!",
+                    false
+                )
+            }
+        )
+        MiniGameMode.STICKER_ROOM -> StickerRewardRoomScreen(
+            childNameBn = profile.childNameBangla,
+            totalStars = profile.totalStars,
+            initialEncodedStickers = placedStickersEncoded,
+            initialThemeId = playroomThemeId,
+            voiceEngine = voiceEngine,
+            onSaveRoomLayout = onSaveStickerRoomLayout,
+            onBack = { mode = MiniGameMode.HUB }
+        )
+        MiniGameMode.BADGE_VAULT -> BadgeVaultScreen(
+            childNameBn = profile.childNameBangla,
+            badgeStatuses = badgeStatuses,
+            voiceEngine = voiceEngine,
+            onBack = { mode = MiniGameMode.HUB }
+        )
+        MiniGameMode.HERO_QUIZ -> Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        voiceEngine.stopSpeaking()
+                        mode = MiniGameMode.HUB
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(LocalEditorialColors.current.surfaceCard)
+                        .testTag("quiz_back_to_play_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Play Hub")
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Back to Play Hub",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                QuizSkinsScreen(
+                    profile = profile,
+                    voiceEngine = voiceEngine,
+                    reviewQueue = reviewQueue,
+                    onQuizItemMissed = onQuizItemMissed,
+                    onQuizItemMastered = onQuizItemMastered,
+                    onQuizCompleted = { pct, stars, summary ->
+                        onRecordGameWin("QUIZ", pct, stars, summary, false)
+                    },
+                    onSelectSkin = onSelectSkin
+                )
+            }
+        }
         MiniGameMode.WEB_RACER -> WebRacer3DTurboScreen(
             childNameBn = profile.childNameBangla,
             skin = activeSkin,
@@ -165,6 +264,9 @@ fun GamesArcadeScreen(
 @Composable
 private fun GamesHubContent(
     profile: LearnerProfile,
+    reviewCount: Int,
+    earnedBadgesCount: Int,
+    totalBadgesCount: Int,
     voiceEngine: VoiceAndMusicEngine,
     onSelectGame: (MiniGameMode) -> Unit
 ) {
@@ -182,7 +284,7 @@ private fun GamesHubContent(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "খেলতে খেলতে শেখো ${profile.childNameBangla} • ${profile.gamesPlayed} games played • IQ Tier ${profile.iqLevel}",
+                    text = "খেলতে খেলতে শেখো ${profile.childNameBangla} • ${profile.gamesPlayed} games played • $earnedBadgesCount/$totalBadgesCount Badges",
                     style = MaterialTheme.typography.bodySmall,
                     color = ext.mutedText
                 )
@@ -190,7 +292,87 @@ private fun GamesHubContent(
         }
 
         item {
+            StaggeredPlasmaAppear(delayMillis = 25) {
+                VibrantArcadeGameCard(
+                    icon = Icons.Default.AutoAwesome,
+                    badge = "SWIPE & LEARN FRUITS",
+                    title = "🍉 Fruit Slice & Learn",
+                    subtitle = "Swipe flying mangoes, apples & watermelons with a neon blade to splash juice and learn fruit names in English, বাংলা & Arabic!",
+                    gradientColors = listOf(Color(0xFF4A0E2E), Color(0xFFD90429), Color(0xFFFF9F1C)),
+                    accentColor = PlasmaGold,
+                    buttonGradient = listOf(Color(0xFF06D6A0), PlasmaCyan),
+                    testTag = "open_fruit_slice_game",
+                    onClick = {
+                        voiceEngine.vibrateGentle(strong = true)
+                        voiceEngine.playFruitSliceSound()
+                        onSelectGame(MiniGameMode.FRUIT_SLICE)
+                    }
+                )
+            }
+        }
+
+        item {
             StaggeredPlasmaAppear(delayMillis = 40) {
+                VibrantArcadeGameCard(
+                    icon = Icons.Default.Star,
+                    badge = "EARNED $earnedBadgesCount / $totalBadgesCount MEDALS",
+                    title = "🏅 Hero Digital Badge Vault",
+                    subtitle = "Collect shiny digital medals for finishing lessons, games, quizzes & daily streaks — tap any badge to spin and cheer!",
+                    gradientColors = listOf(Color(0xFF1D0F42), Color(0xFF5A189A), Color(0xFFE09F3E)),
+                    accentColor = PlasmaGold,
+                    buttonGradient = listOf(PlasmaGold, PlasmaOrange, PlasmaPink),
+                    testTag = "open_badge_vault_game",
+                    onClick = {
+                        voiceEngine.vibrateGentle(strong = true)
+                        voiceEngine.playSuccessFanfare()
+                        onSelectGame(MiniGameMode.BADGE_VAULT)
+                    }
+                )
+            }
+        }
+
+        item {
+            StaggeredPlasmaAppear(delayMillis = 45) {
+                VibrantArcadeGameCard(
+                    icon = Icons.Default.AutoAwesome,
+                    badge = "NEW • 20 ANIMATED STICKERS",
+                    title = "🎨 Sticker & Reward Playroom",
+                    subtitle = "Use your earned stars to unlock animated animals, rockets, fruits & flags and decorate Yusuf's cozy 3D playroom, garden, or space sky!",
+                    gradientColors = listOf(Color(0xFF3A0CA3), Color(0xFFFF4D8D), Color(0xFFFF9F1C)),
+                    accentColor = Color(0xFFFFF3B0),
+                    buttonGradient = listOf(PlasmaGold, PlasmaOrange, PlasmaPink),
+                    testTag = "open_sticker_room_game",
+                    onClick = {
+                        voiceEngine.vibrateGentle(strong = true)
+                        voiceEngine.playStickerPopSound(1.08)
+                        onSelectGame(MiniGameMode.STICKER_ROOM)
+                    }
+                )
+            }
+        }
+
+        item {
+            StaggeredPlasmaAppear(delayMillis = 55) {
+                VibrantArcadeGameCard(
+                    icon = Icons.Default.Star,
+                    badge = if (reviewCount > 0) "SMART REVIEW ($reviewCount) • HERO SUITS" else "QUIZ & 3D SPIDER SUITS",
+                    title = "🏆 Hero Quiz & Collectible Suits",
+                    subtitle = "Win multilingual quizzes with Spidey Smart Review and unlock glowing Spider-Hero suits!",
+                    gradientColors = listOf(Color(0xFF240B52), Color(0xFF6A1B9A), Color(0xFF00BBF9)),
+                    accentColor = PlasmaGold,
+                    buttonGradient = listOf(PlasmaPink, PlasmaOrange, PlasmaGold),
+                    testTag = "open_hero_quiz_game",
+                    onClick = {
+                        voiceEngine.vibrateGentle(strong = true)
+                        voiceEngine.playTapChime(783.99)
+                        onSelectGame(MiniGameMode.HERO_QUIZ)
+                    }
+                )
+            }
+        }
+
+        item {
+            StaggeredPlasmaAppear(delayMillis = 85) {
                 VibrantArcadeGameCard(
                     icon = Icons.Default.Speed,
                     badge = "3D TURBO RACING • NITRO + GEARS",

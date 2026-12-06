@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -33,8 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,12 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ import com.example.data.SongLanguage
 import com.example.ui.components.Plasmorphic3DCharacterOrb
 import com.example.ui.components.PlasmorphicBouncyButton
 import com.example.ui.components.PlasmorphicCard
+import com.example.ui.components.PlasmorphicSpringSegmentTab
 import com.example.ui.theme.LocalEditorialColors
 import com.example.ui.theme.PlasmaCyan
 import com.example.ui.theme.PlasmaGold
@@ -88,6 +90,7 @@ fun SongsRhymesScreen(
     var selectedLang by remember { mutableStateOf<SongLanguage?>(null) }
     var activeSong by remember { mutableStateOf(CurriculumCatalog.rhymesAndSongs.first()) }
     var isPlaying by remember { mutableStateOf(false) }
+    var gentleBedtimePace by remember { mutableStateOf(true) }
     var activeLineIdx by remember { mutableIntStateOf(-1) }
 
     val filteredSongs = remember(selectedLang) {
@@ -102,36 +105,49 @@ fun SongsRhymesScreen(
         }
     }
 
-    LaunchedEffect(isPlaying, activeSong.id) {
+    // Natural utterance-synced storytelling recitation with whisper-soft harp lullaby underneath
+    LaunchedEffect(isPlaying, activeSong.id, gentleBedtimePace) {
         if (isPlaying) {
-            voiceEngine.playSongMelody(activeSong.melodyNotesHz, activeSong.tempoMs)
+            voiceEngine.playGentleLullabyLoop(
+                notesHz = activeSong.melodyNotesHz,
+                tempoMs = if (gentleBedtimePace) (activeSong.tempoMs + 110L) else activeSong.tempoMs
+            )
             for (idx in activeSong.lines.indices) {
                 if (!isPlaying) break
                 activeLineIdx = idx
-                voiceEngine.speak(activeSong.lines[idx], activeSong.language.localeTag)
-                delay(2800L)
+                voiceEngine.speakAndWait(
+                    text = activeSong.lines[idx],
+                    localeTag = activeSong.language.localeTag,
+                    softPoetryMode = true,
+                    gentleSpeed = gentleBedtimePace
+                )
+                if (!isPlaying) break
+                delay(if (gentleBedtimePace) 420L else 280L)
             }
             if (isPlaying) {
+                voiceEngine.stopMelody()
                 isPlaying = false
                 activeLineIdx = -1
                 voiceEngine.playSuccessFanfare()
-                onSongCompleted("Sang '${activeSong.title}' with $childNameBn!")
+                onSongCompleted("Recited '${activeSong.title}' with $childNameBn!")
             }
         } else {
             activeLineIdx = -1
+            voiceEngine.stopMelody()
         }
     }
 
     val eqAnim = rememberInfiniteTransition(label = "eq")
-    val eqWave by eqAnim.animateFloat(
+    val eqWaveState = eqAnim.animateFloat(
         initialValue = 0.25f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(520, easing = FastOutSlowInEasing),
+            animation = tween(560, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "eq_wave"
     )
+    val eqColors = remember { listOf(PlasmaPink, PlasmaGold, PlasmaMint, PlasmaCyan, PlasmaViolet) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -146,51 +162,73 @@ fun SongsRhymesScreen(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Songs, Poems & Music",
+                        text = "Poems & Nursery Rhymes",
                         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "বাংলা ছড়া, English Songs & Arabic Nashids",
+                        text = "${CurriculumCatalog.rhymesAndSongs.size} popular poems • Soft Natural Female Voice",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.mutedText
                     )
                 }
                 Plasmorphic3DCharacterOrb(
                     drawableRes = R.drawable.img_3d_hero_classroom_1796500517345,
-                    contentDescription = "3D Music Teacher",
+                    contentDescription = "3D Poetry Teacher",
                     sizeDp = 64.dp,
                     onTap = {
                         voiceEngine.vibrateGentle(strong = true)
                         voiceEngine.playTapChime(783.99)
-                        voiceEngine.speak("চলো গান গাই $childNameBn!", "bn-BD")
+                        voiceEngine.speak(
+                            text = "চলো মিষ্টি সুরে ছড়া শুনি, সোনা $childNameBn!",
+                            localeTag = "bn-BD",
+                            softPoetryMode = true,
+                            gentleSpeed = gentleBedtimePace
+                        )
                     }
                 )
             }
         }
 
-        // Language Filter Chips
+        // 95% Spring-Animated Language Filter Tabs
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
+                PlasmorphicSpringSegmentTab(
+                    label = "All (${CurriculumCatalog.rhymesAndSongs.size})",
                     selected = selectedLang == null,
-                    onClick = { selectedLang = null },
-                    label = { Text("All") }
+                    activeColor = PlasmaPink,
+                    onClick = {
+                        voiceEngine.vibrateGentle()
+                        voiceEngine.playTabPop(0.95)
+                        selectedLang = null
+                    },
+                    modifier = Modifier.weight(1f).testTag("poem_filter_all")
                 )
-                SongLanguage.entries.forEach { lang ->
-                    FilterChip(
+                SongLanguage.entries.forEachIndexed { idx, lang ->
+                    val accent = when (lang) {
+                        SongLanguage.BANGLA -> PlasmaMint
+                        SongLanguage.ENGLISH -> PlasmaCyan
+                        SongLanguage.ARABIC -> PlasmaViolet
+                    }
+                    PlasmorphicSpringSegmentTab(
+                        label = lang.label,
                         selected = selectedLang == lang,
-                        onClick = { selectedLang = lang },
-                        label = { Text(lang.label) }
+                        activeColor = accent,
+                        onClick = {
+                            voiceEngine.vibrateGentle()
+                            voiceEngine.playTabPop(1.02 + idx * 0.08)
+                            selectedLang = lang
+                        },
+                        modifier = Modifier.weight(1f).testTag("poem_filter_${lang.name.lowercase()}")
                     )
                 }
             }
         }
 
-        // Active Plasmorphic Karaoke & Neon Equalizer Stage
+        // Active Plasmorphic Poetry Stage with Soft Natural Female Voiceover
         item {
             PlasmorphicCard(
                 gradientColors = listOf(Color(0xFF1D0F42), Color(0xFF3E187A), Color(0xFF831843)),
@@ -198,7 +236,7 @@ fun SongsRhymesScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -234,16 +272,16 @@ fun SongsRhymesScreen(
                             }
                         }
 
-                        // Rainbow Animated Equalizer Canvas
+                        // GPU Draw-Phase Animated Equalizer
                         Canvas(modifier = Modifier.size(52.dp, 32.dp)) {
-                            val eqColors = listOf(PlasmaPink, PlasmaGold, PlasmaMint, PlasmaCyan, PlasmaViolet)
+                            val eqWave = eqWaveState.value
                             val bars = 5
                             val barW = size.width / (bars * 1.7f)
                             for (i in 0 until bars) {
                                 val factor = if (isPlaying) {
                                     val shift = ((i * 0.24f) + eqWave) % 1f
                                     0.25f + shift * 0.75f
-                                } else 0.25f
+                                } else 0.22f
                                 val h = size.height * factor
                                 drawRoundRect(
                                     color = eqColors[i % eqColors.size],
@@ -255,7 +293,50 @@ fun SongsRhymesScreen(
                         }
                     }
 
-                    // Highlighted Lyrics Surface
+                    // Soft Voice Cadence Selector (Gentle Bedtime vs Story Normal)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.RecordVoiceOver,
+                                contentDescription = null,
+                                tint = PlasmaMint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Soft Female Voice • Tap any line",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (gentleBedtimePace) PlasmaMint.copy(alpha = 0.25f) else PlasmaGold.copy(alpha = 0.25f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    voiceEngine.vibrateGentle()
+                                    voiceEngine.playTabPop(1.1)
+                                    gentleBedtimePace = !gentleBedtimePace
+                                }
+                                .testTag("poem_voice_pace_toggle")
+                        ) {
+                            Text(
+                                text = if (gentleBedtimePace) "🌙 Soft & Slow" else "✨ Story Pace",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = if (gentleBedtimePace) PlasmaMint else PlasmaGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    // Interactive Tap-to-Hear Lyrics Surface
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = Color(0x66120829),
@@ -263,17 +344,40 @@ fun SongsRhymesScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             activeSong.lines.forEachIndexed { idx, line ->
                                 val highlighted = idx == activeLineIdx
-                                Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = if (highlighted) FontWeight.ExtraBold else FontWeight.Normal
-                                    ),
-                                    color = if (highlighted) PlasmaGold else Color.White.copy(alpha = 0.88f)
+                                val lineColor by animateColorAsState(
+                                    targetValue = if (highlighted) PlasmaGold else Color.White.copy(alpha = 0.88f),
+                                    animationSpec = tween(220),
+                                    label = "lyric_color"
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (highlighted) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                                        .clickable {
+                                            voiceEngine.vibrateGentle()
+                                            activeLineIdx = idx
+                                            voiceEngine.speak(
+                                                text = line,
+                                                localeTag = activeSong.language.localeTag,
+                                                softPoetryMode = true,
+                                                gentleSpeed = gentleBedtimePace
+                                            )
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = line,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontWeight = if (highlighted) FontWeight.ExtraBold else FontWeight.Medium
+                                        ),
+                                        color = lineColor
+                                    )
+                                }
                             }
                         }
                     }
@@ -303,7 +407,7 @@ fun SongsRhymesScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isPlaying) "Stop Song" else "🎵 Sing & Play Melody!",
+                            text = if (isPlaying) "Stop Poem" else "🎵 Recite in Soft Voice!",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -319,29 +423,38 @@ fun SongsRhymesScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val padNotes = listOf(
-                            Triple("Do", 523.25, listOf(PlasmaPink, PlasmaOrange)),
-                            Triple("Re", 587.33, listOf(PlasmaOrange, PlasmaGold)),
-                            Triple("Mi", 659.25, listOf(PlasmaMint, Color(0xFF10B981))),
-                            Triple("Sol", 783.99, listOf(PlasmaCyan, Color(0xFF3A86FF))),
-                            Triple("La", 880.0, listOf(PlasmaViolet, PlasmaMagenta))
-                        )
+                        val padNotes = remember {
+                            listOf(
+                                Triple("Do", 523.25, listOf(PlasmaPink, PlasmaOrange)),
+                                Triple("Re", 587.33, listOf(PlasmaOrange, PlasmaGold)),
+                                Triple("Mi", 659.25, listOf(PlasmaMint, Color(0xFF10B981))),
+                                Triple("Sol", 783.99, listOf(PlasmaCyan, Color(0xFF3A86FF))),
+                                Triple("La", 880.0, listOf(PlasmaViolet, PlasmaMagenta))
+                            )
+                        }
                         padNotes.forEach { (label, hz, colors) ->
                             val interaction = remember { MutableInteractionSource() }
                             val pressed by interaction.collectIsPressedAsState()
-                            val scale by animateFloatAsState(
-                                targetValue = if (pressed) 0.86f else 1f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy),
+                            val scaleState = animateFloatAsState(
+                                targetValue = if (pressed) 0.90f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                                 label = "xylo_scale"
                             )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(52.dp)
-                                    .scale(scale)
+                                    .graphicsLayer {
+                                        val s = scaleState.value
+                                        scaleX = s
+                                        scaleY = s
+                                    }
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(Brush.verticalGradient(colors))
-                                    .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(color = Color.White)) {
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = androidx.compose.material3.ripple(color = Color.White)
+                                    ) {
                                         voiceEngine.vibrateGentle()
                                         voiceEngine.playTapChime(hz)
                                     },
@@ -359,13 +472,14 @@ fun SongsRhymesScreen(
             }
         }
 
-        // Song Library List
+        // Expanded 16-Poem Library List
         items(filteredSongs, key = { it.id }) { song ->
             SongLibraryRow(
                 song = song,
                 selected = song.id == activeSong.id,
                 onSelect = {
                     voiceEngine.vibrateGentle()
+                    voiceEngine.playTabPop(1.05)
                     isPlaying = false
                     voiceEngine.stopMelody()
                     voiceEngine.stopSpeaking()

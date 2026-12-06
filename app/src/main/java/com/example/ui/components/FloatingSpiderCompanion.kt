@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
@@ -680,17 +681,24 @@ fun CelebrationOverlay(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(50.dp)
                                 .clip(CircleShape)
                                 .background(Brush.linearGradient(listOf(PlasmaGold, PlasmaOrange))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                Icons.Default.Star,
-                                contentDescription = "Reward Star",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
+                            if (banner.badgeEmoji != null) {
+                                Text(
+                                    text = banner.badgeEmoji,
+                                    fontSize = 28.sp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Star,
+                                    contentDescription = "Reward Star",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

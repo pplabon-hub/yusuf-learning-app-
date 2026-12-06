@@ -65,7 +65,156 @@ enum class LearningCategory(val code: String, val titleEn: String, val titleBn: 
     BANGLA("BANGLA", "Bangla বর্ণ", "বাংলা বর্ণমালা"),
     ARABIC("ARABIC", "Arabic الحروف", "আরবি হরফ"),
     NUMBERS("NUMBERS", "Numbers 1-20", "সংখ্যা গণনা"),
-    COLORS("COLORS", "Colors রং", "রঙের নাম")
+    COLORS("COLORS", "Colors রং", "রঙের নাম"),
+    FLAGS("FLAGS", "World Flags", "দেশের পতাকা"),
+    WORD_BUILDER("ENGLISH", "Phonics Word Builder", "শব্দ বানাই ও কার-চিহ্ন"),
+    SONGS("RHYMES", "Songs & Rhymes", "ছড়া ও গান")
+}
+
+enum class FlagPattern {
+    BANGLADESH,
+    SAUDI_ARABIA,
+    JAPAN,
+    USA,
+    UK,
+    TURKEY,
+    BRAZIL,
+    CANADA,
+    FRANCE,
+    GERMANY,
+    ITALY,
+    INDIA,
+    PAKISTAN,
+    EGYPT,
+    MALAYSIA,
+    AUSTRALIA
+}
+
+data class CountryFlagLesson(
+    val id: String,
+    val nameEnglish: String,
+    val nameBangla: String,
+    val nameArabic: String,
+    val capital: String,
+    val emojiFlag: String,
+    val funFact: String,
+    val pattern: FlagPattern,
+    val accentColor: Color
+)
+
+data class FruitLessonItem(
+    val id: String,
+    val nameEnglish: String,
+    val nameBangla: String,
+    val nameArabic: String,
+    val emoji: String,
+    val rindColor: Color,
+    val fleshColor: Color,
+    val juiceColor: Color,
+    val funFact: String
+)
+
+data class PhonicsTile(
+    val symbol: String,
+    val spokenSound: String,
+    val speechLocale: String
+)
+
+data class PhonicsWordChallenge(
+    val id: String,
+    val isBangla: Boolean,
+    val word: String,
+    val meaning: String,
+    val emoji: String,
+    val tiles: List<PhonicsTile>,
+    val fullSpokenCelebration: String,
+    val spokenLocale: String,
+    val accentColor: Color
+)
+
+enum class StickerCategory(val label: String) {
+    ANIMALS("🐾 Animals"),
+    HEROES("🚀 Space"),
+    FRUITS("🍉 Fruits"),
+    FLAGS("🏳️ Flags")
+}
+
+data class RewardStickerItem(
+    val id: String,
+    val emoji: String,
+    val nameEnglish: String,
+    val nameBangla: String,
+    val spokenPhrase: String,
+    val requiredStars: Int,
+    val category: StickerCategory,
+    val accentColor: Color
+)
+
+data class PlacedRoomSticker(
+    val instanceId: String,
+    val stickerId: String,
+    val xNorm: Float,
+    val yNorm: Float
+)
+
+internal fun encodePlacedStickers(items: List<PlacedRoomSticker>): String {
+    return items.take(24).joinToString(";") { item ->
+        val x = item.xNorm.coerceIn(0.06f, 0.94f)
+        val y = item.yNorm.coerceIn(0.08f, 0.92f)
+        "${item.instanceId}|${item.stickerId}|${"%.3f".format(java.util.Locale.US, x)}|${"%.3f".format(java.util.Locale.US, y)}"
+    }
+}
+
+internal fun decodePlacedStickers(encoded: String): List<PlacedRoomSticker> {
+    if (encoded.isBlank()) return emptyList()
+    return encoded.split(";").mapNotNull { entry ->
+        val parts = entry.split("|")
+        if (parts.size != 4) return@mapNotNull null
+        val x = parts[2].toFloatOrNull() ?: return@mapNotNull null
+        val y = parts[3].toFloatOrNull() ?: return@mapNotNull null
+        PlacedRoomSticker(
+            instanceId = parts[0],
+            stickerId = parts[1],
+            xNorm = x.coerceIn(0.06f, 0.94f),
+            yNorm = y.coerceIn(0.08f, 0.92f)
+        )
+    }
+}
+
+enum class BadgeCategory(val label: String) {
+    LESSONS("📚 Lessons"),
+    GAMES("🎮 Games"),
+    STREAKS("🔥 Streaks")
+}
+
+data class DigitalBadgeItem(
+    val id: String,
+    val emoji: String,
+    val titleEnglish: String,
+    val titleBangla: String,
+    val requirementText: String,
+    val celebrationSpeech: String,
+    val category: BadgeCategory,
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val targetValue: Int
+)
+
+data class BadgeStatus(
+    val badge: DigitalBadgeItem,
+    val currentValue: Int,
+    val isEarned: Boolean
+) {
+    val progressFraction: Float
+        get() = (currentValue.toFloat() / badge.targetValue.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
+
+internal fun heroRankForEarnedBadges(earnedCount: Int): Pair<String, String> = when {
+    earnedCount >= 14 -> "👑 Grand Hero Yusuf" to "গ্র্যান্ড হিরো ইউসুফ"
+    earnedCount >= 10 -> "🚀 Cosmic Genius" to "মহাকাশ জিনিয়াস"
+    earnedCount >= 6 -> "🏆 Super Scholar" to "সুপার স্কলার"
+    earnedCount >= 3 -> "🌟 Star Adventurer" to "তারা অভিযাত্রী"
+    else -> "🌱 Rising Explorer" to "উদীয়মান অভিযাত্রী"
 }
 
 data class AlphabetLessonItem(
@@ -149,7 +298,9 @@ data class QuizQuestionItem(
     val spokenLocale: String,
     val displayClue: String,
     val options: List<String>,
-    val correctIndex: Int
+    val correctIndex: Int,
+    val reviewKey: String = "",
+    val isReviewBoost: Boolean = false
 )
 
 @Keep
@@ -179,14 +330,17 @@ data class LocalPreferences(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 18,
     val reminderMinute: Int = 0,
-    val autoEvolveAgents: Boolean = true
+    val autoEvolveAgents: Boolean = true,
+    val reviewQueue: Set<String> = emptySet(),
+    val placedStickersEncoded: String = "",
+    val playroomThemeId: String = "cozy_room",
+    val seenBadgeIds: Set<String> = emptySet()
 )
 
 enum class AppDestination(val route: String, val label: String) {
     HOME("home", "Learn"),
+    GAMES("games", "Play"),
     AI_STUDIO("ai_studio", "3D AI"),
-    GAMES("games", "Arcade"),
-    FUN("fun", "Songs+"),
     PARENT("parent", "Parents")
 }
 

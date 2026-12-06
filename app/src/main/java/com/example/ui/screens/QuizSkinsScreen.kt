@@ -70,11 +70,14 @@ import kotlinx.coroutines.delay
 fun QuizSkinsScreen(
     profile: LearnerProfile,
     voiceEngine: VoiceAndMusicEngine,
+    reviewQueue: Set<String> = emptySet(),
+    onQuizItemMissed: (String) -> Unit = {},
+    onQuizItemMastered: (String) -> Unit = {},
     onQuizCompleted: (scorePercent: Int, starsEarned: Int, summary: String) -> Unit,
     onSelectSkin: (String) -> Unit
 ) {
     val ext = LocalEditorialColors.current
-    var questions by remember { mutableStateOf(CurriculumCatalog.generateQuizQuestions(6)) }
+    var questions by remember { mutableStateOf(CurriculumCatalog.generateQuizQuestions(6, reviewQueue)) }
     var currentIdx by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
     var chosenOption by remember { mutableIntStateOf(-1) }
@@ -126,9 +129,13 @@ fun QuizSkinsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Earn stars to unlock glowing 3D Spider-Hero suits!",
+                        text = if (reviewQueue.isNotEmpty()) {
+                            "🧠 ${reviewQueue.size} Smart Review boost(s) active • Unlock glowing suits!"
+                        } else {
+                            "Earn stars to unlock glowing 3D Spider-Hero suits!"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = ext.mutedText
+                        color = if (reviewQueue.isNotEmpty()) PlasmaCyan else ext.mutedText
                     )
                 }
                 Plasmorphic3DCharacterOrb(
@@ -171,7 +178,7 @@ fun QuizSkinsScreen(
                         )
                         PlasmorphicBouncyButton(
                             onClick = {
-                                questions = CurriculumCatalog.generateQuizQuestions(6)
+                                questions = CurriculumCatalog.generateQuizQuestions(6, reviewQueue)
                                 currentIdx = 0
                                 correctCount = 0
                                 chosenOption = -1
@@ -245,6 +252,21 @@ fun QuizSkinsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (activeQuestion.isReviewBoost) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = PlasmaMint.copy(alpha = 0.22f),
+                                        border = BorderStroke(1.dp, PlasmaMint),
+                                        modifier = Modifier.testTag("quiz_smart_review_badge")
+                                    ) {
+                                        Text(
+                                            text = "🔄 Spidey Smart Review",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = PlasmaMint,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = activeQuestion.displayClue,
                                     fontSize = 38.sp,
@@ -296,9 +318,15 @@ fun QuizSkinsScreen(
                                             chosenOption = idx
                                             if (isCorrect) {
                                                 correctCount++
+                                                if (activeQuestion.isReviewBoost && activeQuestion.reviewKey.isNotBlank()) {
+                                                    onQuizItemMastered(activeQuestion.reviewKey)
+                                                }
                                                 voiceEngine.vibrateGentle(strong = true)
                                                 voiceEngine.playSuccessFanfare()
                                             } else {
+                                                if (activeQuestion.reviewKey.isNotBlank()) {
+                                                    onQuizItemMissed(activeQuestion.reviewKey)
+                                                }
                                                 voiceEngine.vibrateGentle()
                                                 voiceEngine.playGentleTryAgain()
                                             }

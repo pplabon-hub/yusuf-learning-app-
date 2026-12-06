@@ -7,6 +7,7 @@ import com.example.ai.GeminiLearningEngine
 import com.example.ai.ParallelAgentStatus
 import com.example.ai.ParallelAiAgentEngine
 import com.example.data.AdaptiveLessonPlan
+import com.example.data.BadgeStatus
 import com.example.data.CurriculumCatalog
 import com.example.data.EvolvedAiLesson
 import com.example.data.IqPuzzleItem
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,7 +45,9 @@ sealed interface AiStreamState {
 data class CelebrationBanner(
     val title: String,
     val subtitle: String,
-    val starsAdded: Int
+    val starsAdded: Int,
+    val badgeEmoji: String? = null,
+    val voiceCheerText: String? = null
 )
 
 class YusufLearnViewModel(
@@ -158,6 +162,19 @@ class YusufLearnViewModel(
     private val _updateStatusMessage = MutableStateFlow<String?>(null)
     val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
 
+    val badgeStatuses: StateFlow<List<BadgeStatus>> = combine(
+        profileState,
+        sessionsState
+    ) { profState, sessState ->
+        val prof = (profState as? UiState.Success)?.data ?: LearnerProfile(userId = currentUserId)
+        val sess = (sessState as? UiState.Success)?.data ?: emptyList()
+        CurriculumCatalog.evaluateDigitalBadges(prof, sess)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = CurriculumCatalog.evaluateDigitalBadges(LearnerProfile(userId = currentUserId), emptyList())
+    )
+
     private var offlinePuzzleCursor = 0
     private var milestonesSinceEvolution = 0
     private var talkBackJob: Job? = null
@@ -166,6 +183,24 @@ class YusufLearnViewModel(
     init {
         viewModelScope.launch {
             repository.ensureProfileInitialized(currentUserId)
+        }
+        // Automatically detect & celebrate freshly earned digital badges from Firestore syncs
+        viewModelScope.launch {
+            combine(badgeStatuses, preferences) { statuses, prefs ->
+                statuses.filter { it.isEarned && it.badge.id !in prefs.seenBadgeIds }
+            }.collect { newlyEarned ->
+                if (newlyEarned.isNotEmpty()) {
+                    val featured = newlyEarned.first().badge
+                    prefsRepository.markBadgesSeen(newlyEarned.map { it.badge.id })
+                    _celebration.value = CelebrationBanner(
+                        title = "🏅 New Badge: ${featured.titleEnglish}!",
+                        subtitle = "${featured.titleBangla} • ${featured.requirementText}",
+                        starsAdded = 0,
+                        badgeEmoji = featured.emoji,
+                        voiceCheerText = featured.celebrationSpeech
+                    )
+                }
+            }
         }
     }
 
@@ -201,6 +236,16 @@ class YusufLearnViewModel(
         viewModelScope.launch { prefsRepository.setAutoEvolveAgents(enabled) }
     }
 
+    fun markQuizItemForReview(reviewKey: String) {
+        if (reviewKey.isBlank()) return
+        viewModelScope.launch { prefsRepository.addReviewItem(reviewKey) }
+    }
+
+    fun markQuizItemMastered(reviewKey: String) {
+        if (reviewKey.isBlank()) return
+        viewModelScope.launch { prefsRepository.removeReviewItem(reviewKey) }
+    }
+
     fun setVoiceLanguage(lang: String) {
         viewModelScope.launch {
             prefsRepository.setVoiceLanguage(lang)
@@ -216,6 +261,10 @@ class YusufLearnViewModel(
 
     fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
         viewModelScope.launch { prefsRepository.setReminder(enabled, hour, minute) }
+    }
+
+    fun saveStickerRoomLayout(encodedStickers: String, themeId: String) {
+        viewModelScope.launch { prefsRepository.saveStickerRoomLayout(encodedStickers, themeId) }
     }
 
     fun updateChildNames(englishName: String, banglaName: String) {

@@ -3,6 +3,8 @@ package com.example
 import android.app.AlarmManager
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -14,6 +16,8 @@ import com.example.ai.parseSafeJsonObject
 import com.example.notifications.StudyReminderManager
 import com.example.ui.components.PlasmorphicBouncyButton
 import com.example.ui.components.PlasmorphicCard
+import com.example.ui.components.PlasmorphicSpringNavTab
+import com.example.ui.theme.PlasmaPink
 import com.example.ui.theme.YusufLearnTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,5 +95,26 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("test_plasma_button").performClick()
         composeTestRule.waitForIdle()
         assertTrue(clicked)
+    }
+
+    @Test
+    fun `spring animated navigation tab triggers click cleanly`() {
+        var tabSelected = false
+        composeTestRule.setContent {
+            YusufLearnTheme {
+                PlasmorphicSpringNavTab(
+                    label = "Learn",
+                    icon = Icons.Default.Home,
+                    selected = false,
+                    accentColor = PlasmaPink,
+                    onClick = { tabSelected = true },
+                    modifier = Modifier.testTag("test_spring_tab")
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("test_spring_tab").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(tabSelected)
     }
 }
